@@ -36,9 +36,10 @@ Mute stops forwarding new audio, but capture stays open and earlier audio may st
 
 ## Read aloud
 
-Press **F8** (**Fn+F8** if your Mac uses media keys) or run `/read-aloud` to hear the latest completed assistant reply. Repeat to stop. Close dictation first. Playback never opens the microphone.
+Type `/read-aloud` and choose **settings** or **playback**.
 
-Use `/read-aloud settings` to see your voice, speed, and available voices. Set either option alone (`/read-aloud voice marin`, `/read-aloud speed 1.2`) or both (`/read-aloud voice cedar speed 0.9`). Changes persist and apply the next time you use F8 or `/read-aloud`. Defaults: `alloy` at 1×. Speed range: 0.25×–1.5×.
+- **settings** lets you pick a voice or playback speed (0.25×–1.5×). Choices persist for new readings. Defaults: `alloy` at 1×.
+- **playback** starts, pauses, or resumes the latest completed reply. **F8** (Fn+F8 on Macs with media keys) does the same. Close dictation first. Playback never opens the microphone.
 
 Only on request, the plugin sends the reply text to OpenAI's `gpt-realtime` using your Codex login. It skips thinking, tool calls and triple-backtick code blocks. The AI voice can paraphrase or omit words. Realtime access and usage limits may differ from dictation.
 

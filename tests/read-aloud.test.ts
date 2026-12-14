@@ -1,8 +1,8 @@
 import { expect, test } from "bun:test";
 import {
 	latestReply,
-	parseSettings,
 	playReply,
+	SpeechPlayer,
 } from "../src/voice/read-aloud.ts";
 import { FakeSocket } from "./helpers/fake-socket.ts";
 
@@ -30,31 +30,35 @@ test("reads only visible text from the latest completed assistant reply", () => 
 	expect(latestReply([])).toBeUndefined();
 });
 
-test("voice and speed can be changed together or independently", () => {
-	const current = { voice: "alloy", speed: 1 };
-	expect(parseSettings("voice marin speed 1.2", current)).toEqual({
-		voice: "marin",
-		speed: 1.2,
+test("pausing holds queued audio until resume, even after generation ends", async () => {
+	const samples: number[] = [];
+	const player = new SpeechPlayer(() => ({
+		write(pcm) {
+			samples.push(...pcm);
+		},
+		stop() {},
+		async end() {},
+	}));
+	player.write(new Float32Array([1]));
+	player.togglePause();
+	player.write(new Float32Array([2, 3]));
+	const finished = player.end();
+	expect(samples).toEqual([1]);
+	player.togglePause();
+	await finished;
+	expect(samples).toEqual([1, 2, 3]);
+});
+
+test("stopping a paused reply discards queued audio and releases the waiter", async () => {
+	const player = new SpeechPlayer(() => {
+		throw new Error("unexpected playback");
 	});
-	expect(parseSettings("speed 0.25", current)).toEqual({
-		voice: "alloy",
-		speed: 0.25,
-	});
-	expect(parseSettings("voice cedar", current)).toEqual({
-		voice: "cedar",
-		speed: 1,
-	});
-	expect(parseSettings("speed 1.5", current)?.speed).toBe(1.5);
-	for (const bad of [
-		"voice unknown",
-		"speed 0.24",
-		"speed 1.51",
-		"speed NaN",
-		"voice marin speed",
-		"speed 1.1x",
-		"voice echo voice ash",
-	])
-		expect(parseSettings(bad, current)).toBeUndefined();
+	player.togglePause();
+	player.write(new Float32Array([1]));
+	const finished = player.end();
+	player.stop();
+	await finished;
+	expect(player.paused).toBe(false);
 });
 
 test("waits for voice and speed to be applied before requesting speech", async () => {

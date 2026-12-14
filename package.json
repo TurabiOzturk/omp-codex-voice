@@ -1,6 +1,6 @@
 {
 	"name": "omp-codex-voice",
-	"version": "0.2.3",
+	"version": "0.2.4",
 	"private": true,
 	"description": "Persistent streaming dictation for OMP using Codex OAuth",
 	"keywords": [
@@ -76,7 +76,7 @@
 	],
 	"omp": {
 		"name": "OMP Codex Voice",
-		"version": "0.2.3",
+		"version": "0.2.4",
 		"extensions": [
 			"./index.ts"
 		]

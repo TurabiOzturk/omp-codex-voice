@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.4
+
+- Choose settings or playback from `/read-aloud`. Pick voice and speed from menus instead of typing values. Playback and F8 now pause and resume instead of restarting.
+
 ## 0.2.3
 
 - Set a persistent voice and playback speed with `/read-aloud voice marin speed 1.2`. Use `/read-aloud settings` to see available choices.

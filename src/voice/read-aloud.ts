@@ -58,30 +58,72 @@ function* passages(text: string) {
 	if (text) yield text;
 }
 
-export function parseSettings(
-	args: string,
-	current: ReadAloudSettings,
-): ReadAloudSettings | undefined {
-	const parts = args.trim().toLowerCase().split(/\s+/);
-	if ((parts.length !== 2 && parts.length !== 4) || parts[0] === parts[2])
-		return undefined;
-	const settings = { ...current };
-	for (let i = 0; i < parts.length; i += 2) {
-		const value = parts[i + 1]!;
-		if (parts[i] === "voice" && READ_ALOUD_VOICES.includes(value))
-			settings.voice = value;
-		else if (
-			parts[i] === "speed" &&
-			/^(?:\d+\.?\d*|\.\d+)$/.test(value) &&
-			validSpeed(Number(value))
-		)
-			settings.speed = Number(value);
-		else return undefined;
-	}
-	return settings;
-}
-
 type Player = Pick<AudioPlayback, "write" | "stop" | "end">;
+
+// Native playback cannot pause. Keep at most 100 ms queued on the speaker.
+export class SpeechPlayer implements Player {
+	paused = false;
+	private output?: Player;
+	private queue: Float32Array[] = [];
+	private timer: ReturnType<typeof setTimeout> | undefined;
+	private until = 0;
+	private readonly drained = Promise.withResolvers<void>();
+	private ending = false;
+	private error: Error | undefined;
+	constructor(private readonly open = (): Player => new AudioPlayback(24000)) {}
+	write(pcm: Float32Array) {
+		if (this.error) throw this.error;
+		this.queue.push(pcm);
+		this.pump();
+	}
+	togglePause() {
+		this.paused = !this.paused;
+		if (!this.paused) this.pump();
+	}
+	private pump() {
+		if (this.timer || this.paused) return;
+		try {
+			while (this.queue.length) {
+				const now = performance.now();
+				const wait = this.until - now - 50;
+				if (wait > 0) {
+					this.timer = setTimeout(() => {
+						this.timer = undefined;
+						this.pump();
+					}, wait);
+					return;
+				}
+				const data = this.queue[0]!;
+				const slice = data.subarray(0, 1200);
+				this.output ??= this.open();
+				this.output.write(slice);
+				this.until = Math.max(this.until, now) + slice.length / 24;
+				if (slice.length === data.length) this.queue.shift();
+				else this.queue[0] = data.subarray(slice.length);
+			}
+			if (this.ending) {
+				this.drained.resolve(this.output?.end());
+				this.ending = false;
+			}
+		} catch (error) {
+			this.error = error instanceof Error ? error : new Error(String(error));
+			if (this.ending) this.drained.reject(this.error);
+		}
+	}
+	end() {
+		if (this.error) return Promise.reject(this.error);
+		this.ending = true;
+		this.pump();
+		return this.drained.promise;
+	}
+	stop() {
+		clearTimeout(this.timer);
+		this.paused = false;
+		this.queue.length = 0;
+		this.output?.stop();
+		this.drained.resolve();
+	}
+}
 
 export async function playReply(
 	socket: WebSocketLike,
@@ -216,23 +258,31 @@ export async function playReply(
 }
 
 export function registerReadAloud(pi: ExtensionAPI, dictating: () => boolean) {
-	let active: AbortController | undefined;
+	let active:
+		| { run: AbortController; player: SpeechPlayer; text: string }
+		| undefined;
 	const stop = () => {
-		active?.abort();
+		active?.run.abort();
 		active = undefined;
 	};
 	const toggle = async (ctx: ExtensionContext) => {
-		if (active) {
-			stop();
-			return;
-		}
 		if (dictating())
 			return ctx.ui.notify("Close dictation before reading aloud.", "warning");
 		const text = latestReply(ctx.sessionManager.getBranch());
 		if (!text)
 			return ctx.ui.notify("No completed reply to read aloud.", "info");
+		if (active?.text === text) {
+			active.player.togglePause();
+			ctx.ui.notify(
+				active.player.paused ? "Playback paused" : "Playback resumed",
+				"info",
+			);
+			return;
+		}
+		stop();
 		const run = new AbortController();
-		active = run;
+		const player = new SpeechPlayer();
+		active = { run, player, text };
 		try {
 			const auth = await resolveCodexVoiceAuth(ctx, run.signal);
 			run.signal.throwIfAborted();
@@ -248,6 +298,7 @@ export function registerReadAloud(pi: ExtensionAPI, dictating: () => boolean) {
 				text,
 				run.signal,
 				readVoiceControlConfig().readAloud,
+				() => player,
 			);
 		} catch (error) {
 			if (!run.signal.aborted)
@@ -256,26 +307,132 @@ export function registerReadAloud(pi: ExtensionAPI, dictating: () => boolean) {
 					"error",
 				);
 		} finally {
-			if (active === run) active = undefined;
+			if (active?.run === run) active = undefined;
 		}
 	};
-	const description = "Read the latest reply aloud or stop playback";
-	pi.registerShortcut("f8", { description, handler: toggle });
+	const choices = ["settings", "playback"];
+	const hint = choices.join(" or ");
+	pi.on("session_start", (_event, ctx) => {
+		ctx.ui.addAutocompleteProvider((base) => ({
+			...base,
+			getSuggestions: base.getSuggestions.bind(base),
+			applyCompletion: base.applyCompletion.bind(base),
+			trySyncSlashCompletion(text) {
+				const result = base.trySyncSlashCompletion?.(text) ?? null;
+				if (text === "/read-aloud" && result) {
+					for (const item of result.items)
+						if (item.label === "read-aloud") item.hint = ` ${hint}`;
+				}
+				return result;
+			},
+			getInlineHint(lines, line, col) {
+				const text = lines[line]?.slice(0, col);
+				if (text === "/read-aloud") return ` ${hint}`;
+				if (text === "/read-aloud ") return hint;
+				return base.getInlineHint?.(lines, line, col) ?? null;
+			},
+			...(base.trySyncMidPromptSlashCompletion && {
+				trySyncMidPromptSlashCompletion:
+					base.trySyncMidPromptSlashCompletion.bind(base),
+			}),
+			...(base.trySyncModelMentionCompletion && {
+				trySyncModelMentionCompletion:
+					base.trySyncModelMentionCompletion.bind(base),
+			}),
+			...(base.trySyncInlineReplace && {
+				trySyncInlineReplace: base.trySyncInlineReplace.bind(base),
+			}),
+			...(base.getForceFileSuggestions && {
+				getForceFileSuggestions: base.getForceFileSuggestions.bind(base),
+			}),
+			...(base.shouldTriggerFileCompletion && {
+				shouldTriggerFileCompletion:
+					base.shouldTriggerFileCompletion.bind(base),
+			}),
+		}));
+	});
+	pi.registerShortcut("f8", {
+		description: "Start, pause or resume read-aloud",
+		handler: async (ctx) => {
+			void toggle(ctx);
+		},
+	});
 	pi.registerCommand("read-aloud", {
-		description: `${description} · settings · voice <name> · speed <0.25–1.5>`,
+		description: hint,
+		getArgumentCompletions(prefix) {
+			const matches = choices
+				.filter((name) => name.startsWith(prefix.toLowerCase()))
+				.map((name) => ({
+					value: `${name} `,
+					label: name,
+					hint: prefix ? name.slice(prefix.length) : hint,
+				}));
+			return matches.length ? matches : null;
+		},
 		handler: async (args, ctx) => {
-			if (!args.trim()) return toggle(ctx);
-			const config = readVoiceControlConfig();
-			const usage = `/read-aloud voice <name> speed <0.25–1.5> · Voices: ${READ_ALOUD_VOICES.join(", ")}`;
-			if (args.trim() === "settings") {
-				return ctx.ui.notify(
-					`${config.readAloud.voice} · ${config.readAloud.speed}× · ${usage}`,
-					"info",
-				);
+			const action =
+				args.trim().toLowerCase() ||
+				(await ctx.ui.select("Read aloud", choices));
+			if (!action) return;
+			if (action === "playback") {
+				void toggle(ctx);
+				return;
 			}
-			const settings = parseSettings(args, config.readAloud);
-			if (!settings) return ctx.ui.notify(usage, "warning");
-			config.readAloud = settings;
+			if (action !== "settings")
+				return ctx.ui.notify(`/read-aloud ${hint}`, "warning");
+			const config = readVoiceControlConfig();
+			const settings = config.readAloud;
+			const field = await ctx.ui.select("Read-aloud settings", [
+				{ label: "Voice", description: settings.voice },
+				{ label: "Playback speed", description: `${settings.speed}×` },
+			]);
+			if (!field) return;
+			if (field === "Voice") {
+				const voice = await ctx.ui.select("Voice", READ_ALOUD_VOICES, {
+					initialIndex: READ_ALOUD_VOICES.indexOf(settings.voice),
+					selectionMarker: "radio",
+				});
+				if (!voice || !READ_ALOUD_VOICES.includes(voice)) return;
+				settings.voice = voice;
+			} else {
+				const speeds = [
+					...new Set([
+						0.25,
+						0.5,
+						0.75,
+						0.9,
+						1,
+						1.1,
+						1.2,
+						1.25,
+						1.5,
+						settings.speed,
+					]),
+				].sort((a, b) => a - b);
+				const speed = await ctx.ui.select(
+					"Playback speed",
+					[...speeds.map((value) => `${value}×`), "Custom"],
+					{
+						initialIndex: speeds.indexOf(settings.speed),
+						selectionMarker: "radio",
+					},
+				);
+				if (!speed) return;
+				const value =
+					speed === "Custom"
+						? await ctx.ui.input(
+								"Playback speed (0.25–1.5)",
+								String(settings.speed),
+							)
+						: speed.slice(0, -1);
+				if (value === undefined) return;
+				if (!validSpeed(Number(value)))
+					return ctx.ui.notify(
+						"Choose a speed between 0.25 and 1.5.",
+						"warning",
+					);
+				settings.speed = Number(value);
+			}
 			const result = writeVoiceControlConfig(config);
 			if (!result.ok)
 				return ctx.ui.notify(
