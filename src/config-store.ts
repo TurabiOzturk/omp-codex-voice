@@ -93,14 +93,10 @@ export function writeVoiceControlConfig(
 		>;
 		let document = normalized;
 		if (existsSync(configPath)) {
-			try {
-				const existing = JSON.parse(
-					readFileSync(configPath, "utf8"),
-				) as unknown;
-				if (isObject(existing)) document = mergeDocument(existing, normalized);
-			} catch {
-				// An explicit write replaces an unreadable document.
-			}
+			const existing = JSON.parse(readFileSync(configPath, "utf8")) as unknown;
+			if (!isObject(existing))
+				throw new Error(`Invalid configuration: ${configPath}`);
+			document = mergeDocument(existing, normalized);
 		}
 		clearAbsentOwnedOptionals(document, normalized);
 		writeFileSync(temporaryPath, `${JSON.stringify(document, null, 2)}\n`, {

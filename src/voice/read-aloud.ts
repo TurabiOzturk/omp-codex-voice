@@ -1,6 +1,15 @@
 import type { ExtensionAPI, ExtensionContext } from "@oh-my-pi/pi-coding-agent";
 import type { SessionEntry } from "@oh-my-pi/pi-coding-agent/session/session-entries";
 import { AudioPlayback } from "@oh-my-pi/pi-natives";
+import {
+	READ_ALOUD_VOICES,
+	type ReadAloudSettings,
+	validSpeed,
+} from "../config.ts";
+import {
+	readVoiceControlConfig,
+	writeVoiceControlConfig,
+} from "../config-store.ts";
 import type { WebSocketLike } from "../openai/types.ts";
 import {
 	closeWebSocketSilently,
@@ -49,12 +58,36 @@ function* passages(text: string) {
 	if (text) yield text;
 }
 
+export function parseSettings(
+	args: string,
+	current: ReadAloudSettings,
+): ReadAloudSettings | undefined {
+	const parts = args.trim().toLowerCase().split(/\s+/);
+	if ((parts.length !== 2 && parts.length !== 4) || parts[0] === parts[2])
+		return undefined;
+	const settings = { ...current };
+	for (let i = 0; i < parts.length; i += 2) {
+		const value = parts[i + 1]!;
+		if (parts[i] === "voice" && READ_ALOUD_VOICES.includes(value))
+			settings.voice = value;
+		else if (
+			parts[i] === "speed" &&
+			/^(?:\d+\.?\d*|\.\d+)$/.test(value) &&
+			validSpeed(Number(value))
+		)
+			settings.speed = Number(value);
+		else return undefined;
+	}
+	return settings;
+}
+
 type Player = Pick<AudioPlayback, "write" | "stop" | "end">;
 
 export async function playReply(
 	socket: WebSocketLike,
 	text: string,
 	signal: AbortSignal,
+	settings: ReadAloudSettings,
 	openPlayer: () => Player = () => new AudioPlayback(24000),
 ): Promise<void> {
 	const chunks = passages(text);
@@ -131,7 +164,8 @@ export async function playReply(
 			const msg = JSON.parse(event.data);
 			if (msg.type === "error")
 				throw new Error(msg.error?.message ?? "Speech request failed");
-			if (msg.type === "response.output_audio.delta") {
+			if (msg.type === "session.updated") next();
+			else if (msg.type === "response.output_audio.delta") {
 				if (typeof msg.delta !== "string")
 					throw new Error("Invalid speech audio");
 				const bytes = Buffer.from(msg.delta, "base64");
@@ -159,7 +193,13 @@ export async function playReply(
 	try {
 		try {
 			if (signal.aborted) return;
-			next();
+			arm();
+			socket.send(
+				JSON.stringify({
+					type: "session.update",
+					session: { type: "realtime", audio: { output: settings } },
+				}),
+			);
 			await done.promise;
 		} finally {
 			closed = true;
@@ -203,7 +243,12 @@ export function registerReadAloud(pi: ExtensionAPI, dictating: () => boolean) {
 				10000,
 				auth.env,
 			);
-			await playReply(socket, text, run.signal);
+			await playReply(
+				socket,
+				text,
+				run.signal,
+				readVoiceControlConfig().readAloud,
+			);
 		} catch (error) {
 			if (!run.signal.aborted)
 				ctx.ui.notify(
@@ -217,8 +262,31 @@ export function registerReadAloud(pi: ExtensionAPI, dictating: () => boolean) {
 	const description = "Read the latest reply aloud or stop playback";
 	pi.registerShortcut("f8", { description, handler: toggle });
 	pi.registerCommand("read-aloud", {
-		description,
-		handler: (_args, ctx) => toggle(ctx),
+		description: `${description} · settings · voice <name> · speed <0.25–1.5>`,
+		handler: async (args, ctx) => {
+			if (!args.trim()) return toggle(ctx);
+			const config = readVoiceControlConfig();
+			const usage = `/read-aloud voice <name> speed <0.25–1.5> · Voices: ${READ_ALOUD_VOICES.join(", ")}`;
+			if (args.trim() === "settings") {
+				return ctx.ui.notify(
+					`${config.readAloud.voice} · ${config.readAloud.speed}× · ${usage}`,
+					"info",
+				);
+			}
+			const settings = parseSettings(args, config.readAloud);
+			if (!settings) return ctx.ui.notify(usage, "warning");
+			config.readAloud = settings;
+			const result = writeVoiceControlConfig(config);
+			if (!result.ok)
+				return ctx.ui.notify(
+					`Could not save read-aloud settings: ${result.error}`,
+					"error",
+				);
+			ctx.ui.notify(
+				`Next playback: ${settings.voice} · ${settings.speed}×`,
+				"info",
+			);
+		},
 	});
 	pi.on("session_shutdown", stop);
 	return stop;

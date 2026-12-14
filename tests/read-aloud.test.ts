@@ -1,5 +1,9 @@
 import { expect, test } from "bun:test";
-import { latestReply, playReply } from "../src/voice/read-aloud.ts";
+import {
+	latestReply,
+	parseSettings,
+	playReply,
+} from "../src/voice/read-aloud.ts";
 import { FakeSocket } from "./helpers/fake-socket.ts";
 
 test("reads only visible text from the latest completed assistant reply", () => {
@@ -26,22 +30,78 @@ test("reads only visible text from the latest completed assistant reply", () => 
 	expect(latestReply([])).toBeUndefined();
 });
 
+test("voice and speed can be changed together or independently", () => {
+	const current = { voice: "alloy", speed: 1 };
+	expect(parseSettings("voice marin speed 1.2", current)).toEqual({
+		voice: "marin",
+		speed: 1.2,
+	});
+	expect(parseSettings("speed 0.25", current)).toEqual({
+		voice: "alloy",
+		speed: 0.25,
+	});
+	expect(parseSettings("voice cedar", current)).toEqual({
+		voice: "cedar",
+		speed: 1,
+	});
+	expect(parseSettings("speed 1.5", current)?.speed).toBe(1.5);
+	for (const bad of [
+		"voice unknown",
+		"speed 0.24",
+		"speed 1.51",
+		"speed NaN",
+		"voice marin speed",
+		"speed 1.1x",
+		"voice echo voice ash",
+	])
+		expect(parseSettings(bad, current)).toBeUndefined();
+});
+
+test("waits for voice and speed to be applied before requesting speech", async () => {
+	const socket = new FakeSocket();
+	const run = new AbortController();
+	const playing = playReply(socket, "Hello", run.signal, {
+		voice: "marin",
+		speed: 1.2,
+	});
+	expect(socket.sent.map((raw) => JSON.parse(raw))).toEqual([
+		{
+			type: "session.update",
+			session: {
+				type: "realtime",
+				audio: { output: { voice: "marin", speed: 1.2 } },
+			},
+		},
+	]);
+	socket.emit("message", { data: '{"type":"session.updated"}' });
+	expect(JSON.parse(socket.sent[1]!).type).toBe("response.create");
+	run.abort();
+	await playing;
+});
+
 function setup(text = "Hello") {
 	const socket = new FakeSocket();
 	const controller = new AbortController();
 	const samples: number[] = [];
 	let stopped = false;
-	const playing = playReply(socket, text, controller.signal, () => ({
-		write(pcm) {
-			samples.push(...pcm);
-		},
-		stop() {
-			stopped = true;
-		},
-		async end() {},
-	}));
+	const playing = playReply(
+		socket,
+		text,
+		controller.signal,
+		{ voice: "alloy", speed: 1 },
+		() => ({
+			write(pcm) {
+				samples.push(...pcm);
+			},
+			stop() {
+				stopped = true;
+			},
+			async end() {},
+		}),
+	);
 	const emit = (event: object) =>
 		socket.emit("message", { data: JSON.stringify(event) });
+	emit({ type: "session.updated" });
 	const audio = () =>
 		emit({ type: "response.output_audio.delta", delta: "AIAAQA==" });
 	const finish = () =>
@@ -70,15 +130,17 @@ test("plays PCM in order and stops accepting audio immediately on cancel", async
 
 test("requests long replies one passage at a time without conversation history", async () => {
 	const h = setup("One sentence. ".repeat(140) + "Last sentence.");
-	expect(h.socket.sent).toHaveLength(1);
+	expect(h.socket.sent).toHaveLength(2);
 	for (let i = 0; i < 10; i++) {
 		h.audio();
 		h.finish();
-		if (h.socket.sent.length === i + 1) break;
+		if (h.socket.sent.length === i + 2) break;
 	}
 	await h.playing;
-	expect(h.socket.sent.length).toBeGreaterThan(1);
-	const requests = h.socket.sent.map((raw) => JSON.parse(raw).response);
+	const requests = h.socket.sent
+		.slice(1)
+		.map((raw) => JSON.parse(raw).response);
+	expect(requests.length).toBeGreaterThan(1);
 	expect(requests.every((r) => r.conversation === "none")).toBe(true);
 	expect(requests.at(-1).input[0].content[0].text).toEndWith("Last sentence.");
 });

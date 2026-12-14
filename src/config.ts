@@ -33,7 +33,30 @@ export const REALTIME_V3_VOICES = [
 ] as const;
 export type RealtimeV3Voice = (typeof REALTIME_V3_VOICES)[number];
 
+export const READ_ALOUD_VOICES = [
+	"alloy",
+	"ash",
+	"ballad",
+	"coral",
+	"echo",
+	"sage",
+	"shimmer",
+	"verse",
+	"marin",
+	"cedar",
+];
+
+export interface ReadAloudSettings {
+	voice: string;
+	speed: number;
+}
+
+export function validSpeed(speed: unknown): speed is number {
+	return typeof speed === "number" && speed >= 0.25 && speed <= 1.5;
+}
+
 export interface VoiceControlConfig {
+	readAloud: ReadAloudSettings;
 	lan: {
 		customWebApp: boolean;
 		customWebAppPath?: string | undefined;
@@ -63,6 +86,7 @@ export interface VoiceControlConfig {
 }
 
 export const DEFAULT_VOICE_CONTROL_CONFIG: VoiceControlConfig = {
+	readAloud: { voice: "alloy", speed: 1 },
 	lan: {
 		customWebApp: false,
 		tailscale: false,
@@ -146,7 +170,18 @@ export function normalizeVoiceControlConfig(
 	const inputDevice = optionalString(voice["inputDevice"]);
 	const outputDevice = optionalString(voice["outputDevice"]);
 	const contextModel = normalizeVoiceContextModel(voice["contextModel"]);
+	const settings = isObject(value["readAloud"]) ? value["readAloud"] : {};
+	const name = settings["voice"];
+	const speed = settings["speed"];
+	const defaults = DEFAULT_VOICE_CONTROL_CONFIG.readAloud;
 	return {
+		readAloud: {
+			voice:
+				typeof name === "string" && READ_ALOUD_VOICES.includes(name)
+					? name
+					: defaults.voice,
+			speed: validSpeed(speed) ? speed : defaults.speed,
+		},
 		lan: {
 			customWebApp: lan["customWebApp"] === true,
 			...(customWebAppPath ? { customWebAppPath } : {}),

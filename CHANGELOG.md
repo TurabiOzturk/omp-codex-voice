@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.3
+
+- Set a persistent voice and playback speed with `/read-aloud voice marin speed 1.2`. Use `/read-aloud settings` to see available choices.
+
 ## 0.2.2
 
 - Move read-aloud to F8 so terminals that drop the Option modifier don't open history instead.
