@@ -6,6 +6,7 @@ test("loads against OMP's extension API without Pi-only renderer methods", () =>
 	const commands: string[] = [];
 	const events: string[] = [];
 	const pi = {
+		registerShortcut() {},
 		registerCommand(name: string) {
 			commands.push(name);
 		},

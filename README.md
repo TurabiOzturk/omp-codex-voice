@@ -1,6 +1,6 @@
 # OMP Codex Voice
 
-Live dictation for [Oh My Pi](https://github.com/can1357/oh-my-pi), using your existing Codex login. Speak, watch the transcript, then send or edit it. No spoken replies, separate API key, or microphone meter.
+Live dictation and on-demand read-aloud for [Oh My Pi](https://github.com/can1357/oh-my-pi), using your existing Codex login. Speak, watch the transcript, then send or edit it.
 
 ## Install
 
@@ -33,6 +33,12 @@ Double-Space means two taps within 400 ms. The panel waits for the final words b
 Voice mode stays open while the agent responds. Wait for **Listening** after each send. Existing draft text is included in the first message; cancellation preserves it. Connection errors recover available text into the editor.
 
 Mute stops forwarding new audio, but capture stays open and earlier audio may still produce text. Escape cannot retract audio already sent. Transcription requires OpenAI to accept your Codex OAuth credentials; the receiving agent can use any provider.
+
+## Read aloud
+
+Press **Ctrl+Alt+R** (Control+Option+R on Mac) or run `/read-aloud` to hear the latest completed assistant reply. Repeat to stop. Close dictation first. Playback never opens the microphone.
+
+Only on request, the plugin sends the reply text to OpenAI's `gpt-realtime` using your Codex login. It skips thinking, tool calls and triple-backtick code blocks. The AI voice can paraphrase or omit words. Realtime access and usage limits may differ from dictation.
 
 ## Model
 

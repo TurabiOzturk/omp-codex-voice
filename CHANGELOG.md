@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.1
+
+- Press Ctrl+Alt+R or run `/read-aloud` to hear the latest OMP reply through Codex Realtime. Repeat to stop.
+
 ## 0.2.0
 
 - Fix the `isKeyRelease` startup error and restore the dictation panel on OMP 19.6.1 and newer 19.x versions. OMP 18 users should stay on v0.1.0.

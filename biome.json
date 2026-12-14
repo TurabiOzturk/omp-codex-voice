@@ -18,6 +18,7 @@
 			"src/voice/binary.ts",
 			"src/voice/helper.ts",
 			"src/voice/helper-protocol.ts",
+			"src/voice/read-aloud.ts",
 			"src/voice/shortcuts.ts",
 			"src/voice/conversation/peer.ts",
 			"src/voice/dictation/**",

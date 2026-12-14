@@ -1,6 +1,6 @@
 {
 	"name": "omp-codex-voice",
-	"version": "0.2.0",
+	"version": "0.2.1",
 	"private": true,
 	"description": "Persistent streaming dictation for OMP using Codex OAuth",
 	"keywords": [
@@ -56,6 +56,7 @@
 		"src/voice/binary.ts",
 		"src/voice/helper.ts",
 		"src/voice/helper-protocol.ts",
+		"src/voice/read-aloud.ts",
 		"src/voice/shortcuts.ts",
 		"src/voice/conversation/peer.ts",
 		"src/voice/dictation/*.ts",
@@ -75,7 +76,7 @@
 	],
 	"omp": {
 		"name": "OMP Codex Voice",
-		"version": "0.2.0",
+		"version": "0.2.1",
 		"extensions": [
 			"./index.ts"
 		]
@@ -93,10 +94,14 @@
 	},
 	"peerDependencies": {
 		"@oh-my-pi/pi-coding-agent": ">=19.6.1 <20",
+		"@oh-my-pi/pi-natives": ">=19.6.1 <20",
 		"@oh-my-pi/pi-tui": ">=19.6.1 <20"
 	},
 	"peerDependenciesMeta": {
 		"@oh-my-pi/pi-coding-agent": {
+			"optional": true
+		},
+		"@oh-my-pi/pi-natives": {
 			"optional": true
 		},
 		"@oh-my-pi/pi-tui": {
@@ -106,6 +111,7 @@
 	"devDependencies": {
 		"@biomejs/biome": "2.6.2",
 		"@oh-my-pi/pi-coding-agent": "19.6.1",
+		"@oh-my-pi/pi-natives": "19.6.1",
 		"@oh-my-pi/pi-tui": "19.6.1",
 		"@types/bun": "1.4.5",
 		"@types/node": "22.19.0",
