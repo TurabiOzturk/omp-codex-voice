@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.2
+
+- Move read-aloud to F8 so terminals that drop the Option modifier don't open history instead.
+
 ## 0.2.1
 
 - Press Ctrl+Alt+R or run `/read-aloud` to hear the latest OMP reply through Codex Realtime. Repeat to stop.

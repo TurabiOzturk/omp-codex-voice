@@ -215,7 +215,7 @@ export function registerReadAloud(pi: ExtensionAPI, dictating: () => boolean) {
 		}
 	};
 	const description = "Read the latest reply aloud or stop playback";
-	pi.registerShortcut("ctrl+alt+r", { description, handler: toggle });
+	pi.registerShortcut("f8", { description, handler: toggle });
 	pi.registerCommand("read-aloud", {
 		description,
 		handler: (_args, ctx) => toggle(ctx),

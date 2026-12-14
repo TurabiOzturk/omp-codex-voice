@@ -36,7 +36,7 @@ Mute stops forwarding new audio, but capture stays open and earlier audio may st
 
 ## Read aloud
 
-Press **Ctrl+Alt+R** (Control+Option+R on Mac) or run `/read-aloud` to hear the latest completed assistant reply. Repeat to stop. Close dictation first. Playback never opens the microphone.
+Press **F8** (**Fn+F8** if your Mac uses media keys) or run `/read-aloud` to hear the latest completed assistant reply. Repeat to stop. Close dictation first. Playback never opens the microphone.
 
 Only on request, the plugin sends the reply text to OpenAI's `gpt-realtime` using your Codex login. It skips thinking, tool calls and triple-backtick code blocks. The AI voice can paraphrase or omit words. Realtime access and usage limits may differ from dictation.
 
