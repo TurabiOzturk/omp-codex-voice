@@ -1,17 +1,21 @@
 import type { ExtensionAPI, ExtensionContext } from "@oh-my-pi/pi-coding-agent";
 import {
-	isKeyRelease,
-	isKeyRepeat,
+	canonicalKeyId,
 	type KeyId,
-	matchesKey,
-	parseKey,
-} from "@oh-my-pi/pi-tui";
+} from "@oh-my-pi/pi-coding-agent/config/keybindings/key-id";
+import { decodeKey } from "@oh-my-pi/pi-tui/driver/input/keys";
 import type { VoiceControlConfig } from "../config.ts";
 
 const INITIAL_RELEASE_FALLBACK_MS = 650;
 const REPEAT_RELEASE_FALLBACK_MS = 120;
 const DOUBLE_SPACE_SHORTCUT = "double-space";
 export const DOUBLE_SPACE_WINDOW_MS = 400;
+
+const keyContext = { kitty: true, backspaceIsCtrl: false };
+
+export function decodeVoiceKey(data: string) {
+	return decodeKey(data, keyContext);
+}
 
 export interface CodexVoiceShortcutActions {
 	dictationActive?(): boolean;
@@ -33,10 +37,18 @@ export function registerCodexVoiceShortcuts(
 	getConfig: () => VoiceControlConfig,
 	actions: CodexVoiceShortcutActions,
 ): void {
-	const dictationShortcut = initialConfig.voice.dictationShortcut as KeyId;
-	const realtimeShortcut = initialConfig.voice.realtimeShortcut as KeyId;
-	const muteShortcut = initialConfig.voice.muteShortcut as KeyId;
-	const serverShortcut = initialConfig.voice.serverShortcut as KeyId;
+	const dictationShortcut = canonicalKeyId(
+		initialConfig.voice.dictationShortcut,
+	) as KeyId;
+	const realtimeShortcut = canonicalKeyId(
+		initialConfig.voice.realtimeShortcut,
+	) as KeyId;
+	const muteShortcut = canonicalKeyId(
+		initialConfig.voice.muteShortcut,
+	) as KeyId;
+	const serverShortcut = canonicalKeyId(
+		initialConfig.voice.serverShortcut,
+	) as KeyId;
 	const usesDoubleSpace =
 		initialConfig.voice.dictationShortcut === DOUBLE_SPACE_SHORTCUT;
 	const dictationKey = keyIdentity(dictationShortcut);
@@ -144,12 +156,10 @@ export function registerCodexVoiceShortcuts(
 				lastSpaceAt = 0;
 				return undefined;
 			}
+			const key = decodeVoiceKey(data);
 			if (usesDoubleSpace) {
-				if (
-					matchesKey(data, "space") &&
-					!isKeyRepeat(data) &&
-					!isKeyRelease(data)
-				) {
+				if (key?.kind === "release") return undefined;
+				if (key?.id === "space" && key.kind === "press") {
 					const now = Date.now();
 					if (lastSpaceAt && now - lastSpaceAt <= DOUBLE_SPACE_WINDOW_MS) {
 						lastSpaceAt = 0;
@@ -164,11 +174,12 @@ export function registerCodexVoiceShortcuts(
 				lastSpaceAt = 0;
 				return undefined;
 			}
+			if (!key) return undefined;
 			if (
-				(matchesKey(data, realtimeShortcut) ||
-					matchesKey(data, muteShortcut) ||
-					matchesKey(data, serverShortcut)) &&
-				isKeyRepeat(data)
+				key.kind === "repeat" &&
+				(key.id === realtimeShortcut ||
+					key.id === muteShortcut ||
+					key.id === serverShortcut)
 			)
 				return { consume: true };
 			const mode = getConfig().voice.dictationShortcutMode;
@@ -176,15 +187,15 @@ export function registerCodexVoiceShortcuts(
 			if (
 				mode === "push" &&
 				dictationPress &&
-				keyIdentity(parseKey(data)) === dictationKey
+				keyIdentity(key.id) === dictationKey
 			) {
-				if (isKeyRelease(data)) finishPushDictation(ctx);
-				else if (matchesKey(data, dictationShortcut))
+				if (key.kind === "release") finishPushDictation(ctx);
+				else if (key.id === dictationShortcut)
 					armReleaseFallback(ctx, REPEAT_RELEASE_FALLBACK_MS);
 				return { consume: true };
 			}
-			if (!matchesKey(data, dictationShortcut)) return undefined;
-			if (isKeyRepeat(data) || isKeyRelease(data)) return { consume: true };
+			if (key.id === dictationShortcut && key.kind !== "press")
+				return { consume: true };
 			return undefined;
 		});
 	});
@@ -197,6 +208,6 @@ export function registerCodexVoiceShortcuts(
 	});
 }
 
-function keyIdentity(key: string | undefined): string | undefined {
-	return key?.replace(/^(?:(?:ctrl|shift|alt|super)\+)+/, "");
+function keyIdentity(key: string): string {
+	return key.replace(/^(?:(?:ctrl|shift|alt|super)\+)+/, "");
 }

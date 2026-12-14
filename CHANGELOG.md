@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.0
+
+- Fix the `isKeyRelease` startup error and restore the dictation panel on OMP 19.6.1 and newer 19.x versions. OMP 18 users should stay on v0.1.0.
+- Keep double-Space working in terminals that report key releases between taps.
+
 ## 0.1.0
 
 - Initial OMP dictation fork of Pi Voice.

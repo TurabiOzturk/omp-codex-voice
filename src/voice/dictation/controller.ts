@@ -64,7 +64,7 @@ export class DictationController {
 					run.done = done;
 					const panel = new DictationPanel({
 						theme,
-						rows: () => tui.terminal.rows,
+						rows: () => tui.size().rows,
 						requestRender: () => tui.requestRender(),
 						onToggleMute: () => {
 							if (run.settled || run.finishing) return;

@@ -1,9 +1,6 @@
 import { expect, setSystemTime, test } from "bun:test";
-import {
-	setKittyProtocolActive,
-	stripTerminalSequences,
-	visibleWidth,
-} from "@oh-my-pi/pi-tui";
+import { stripEscapes } from "@oh-my-pi/pi-tui/text/ansi";
+import { visibleWidth } from "@oh-my-pi/pi-tui/text/width";
 import { DictationPanel } from "../src/voice/dictation/panel.ts";
 
 function panelSetup() {
@@ -29,16 +26,11 @@ test("Space toggles mute, Escape cancels, and Enter submits the live transcript"
 });
 
 test("two quick Space presses finish to the editor instead of unmuting", () => {
-	setKittyProtocolActive(true);
-	try {
-		const { panel, actions } = panelSetup();
-		panel.handleInput(" ");
-		panel.handleInput("\x1b[32;1:3u");
-		panel.handleInput(" ");
-		expect(actions).toEqual(["mute", "edit"]);
-	} finally {
-		setKittyProtocolActive(false);
-	}
+	const { panel, actions } = panelSetup();
+	panel.handleInput(" ");
+	panel.handleInput("\x1b[32;1:3u");
+	panel.handleInput(" ");
+	expect(actions).toEqual(["mute", "edit"]);
 });
 
 test("Space presses separated by another key do not finish dictation", () => {
@@ -50,7 +42,6 @@ test("Space presses separated by another key do not finish dictation", () => {
 });
 
 test("slow Space presses and held-key repeats do not finish dictation", () => {
-	setKittyProtocolActive(true);
 	try {
 		setSystemTime(new Date(0));
 		const { panel, actions } = panelSetup();
@@ -61,7 +52,6 @@ test("slow Space presses and held-key repeats do not finish dictation", () => {
 		expect(actions).toEqual(["mute", "mute"]);
 	} finally {
 		setSystemTime();
-		setKittyProtocolActive(false);
 	}
 });
 
@@ -75,11 +65,9 @@ test("renders a large wrapped transcript and keeps long dictation inside the scr
 	expect(lines.length).toBeGreaterThan(20);
 	expect(lines.length).toBeLessThanOrEqual(24);
 	expect(lines.every((line) => visibleWidth(line) <= 60)).toBe(true);
-	expect(lines.map(stripTerminalSequences).join("\n")).toContain(
-		"LATEST WORDS",
-	);
+	expect(lines.map(stripEscapes).join("\n")).toContain("LATEST WORDS");
 	panel.handleInput("\x1b[5~");
-	expect(panel.render(60).map(stripTerminalSequences).join("\n")).not.toContain(
+	expect(panel.render(60).map(stripEscapes).join("\n")).not.toContain(
 		"LATEST WORDS",
 	);
 });

@@ -109,6 +109,23 @@ describe("double-Space dictation gesture", () => {
 		expect(harness.registeredShortcuts).toEqual([]);
 	});
 
+	test("counts two Space presses across a Kitty release, not a held repeat", async () => {
+		const harness = setup();
+		harness.input("\x1b[32;1:1u");
+		expect(harness.input("\x1b[32;1:2u")).toBeUndefined();
+		await Promise.resolve();
+		expect(harness.toggles()).toBe(0);
+
+		harness.input("x");
+		harness.input("\x1b[32;1:1u");
+		harness.insert(" ");
+		harness.input("\x1b[32;1:3u");
+		expect(harness.input("\x1b[32;1:1u")).toEqual({ consume: true });
+		await Promise.resolve();
+		expect(harness.toggles()).toBe(1);
+		expect(harness.text()).toBe("hello");
+	});
+
 	test("does not trigger when another key occurs between spaces", async () => {
 		const harness = setup();
 

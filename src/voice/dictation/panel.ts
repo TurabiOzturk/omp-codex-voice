@@ -1,13 +1,6 @@
-import {
-	isKeyRelease,
-	isKeyRepeat,
-	matchesKey,
-	stripTerminalSequences,
-	truncateToWidth,
-	visibleWidth,
-	wrapTextWithAnsi,
-} from "@oh-my-pi/pi-tui";
-import { DOUBLE_SPACE_WINDOW_MS } from "../shortcuts.ts";
+import { stripEscapes } from "@oh-my-pi/pi-tui/text/ansi";
+import { truncate, visibleWidth, wrap } from "@oh-my-pi/pi-tui/text/width";
+import { DOUBLE_SPACE_WINDOW_MS, decodeVoiceKey } from "../shortcuts.ts";
 
 export type DictationPhase = "connecting" | "listening" | "muted" | "finishing";
 
@@ -44,7 +37,7 @@ export class DictationPanel {
 	constructor(private readonly options: PanelOptions) {}
 
 	setTranscript(text: string): void {
-		this.transcript = stripTerminalSequences(text).replace(
+		this.transcript = stripEscapes(text).replace(
 			/[\x00-\x09\x0b-\x1f\x7f-\x9f]/g,
 			"",
 		);
@@ -57,8 +50,9 @@ export class DictationPanel {
 	}
 
 	handleInput(data: string): void {
-		if (isKeyRelease(data)) return;
-		if (matchesKey(data, "space") && !isKeyRepeat(data)) {
+		const key = decodeVoiceKey(data);
+		if (key?.kind === "release") return;
+		if (key?.id === "space" && key.kind === "press") {
 			const now = Date.now();
 			if (
 				this.lastSpaceAt !== undefined &&
@@ -73,24 +67,18 @@ export class DictationPanel {
 			return;
 		}
 		this.lastSpaceAt = undefined;
-		if (matchesKey(data, "escape") || matchesKey(data, "ctrl+c"))
-			this.options.onCancel();
-		else if (matchesKey(data, "enter") && !isKeyRepeat(data))
-			this.options.onSend();
-		else if (matchesKey(data, "pageUp") || matchesKey(data, "up")) {
-			this.scroll += matchesKey(data, "up") ? 1 : this.pageSize;
+		if (!key) return;
+		const { id } = key;
+		if (id === "escape" || id === "ctrl+c") this.options.onCancel();
+		else if (id === "enter" && key.kind === "press") this.options.onSend();
+		else if (id === "pageUp" || id === "up") {
+			this.scroll += id === "up" ? 1 : this.pageSize;
 			this.options.requestRender();
-		} else if (
-			matchesKey(data, "pageDown") ||
-			matchesKey(data, "down") ||
-			matchesKey(data, "end")
-		) {
-			this.scroll = matchesKey(data, "end")
-				? 0
-				: Math.max(
-						0,
-						this.scroll - (matchesKey(data, "down") ? 1 : this.pageSize),
-					);
+		} else if (id === "pageDown" || id === "down" || id === "end") {
+			this.scroll =
+				id === "end"
+					? 0
+					: Math.max(0, this.scroll - (id === "down" ? 1 : this.pageSize));
 			this.options.requestRender();
 		}
 	}
@@ -104,7 +92,7 @@ export class DictationPanel {
 		const inner = Math.max(1, width - 4);
 		const bodyHeight = Math.max(1, height - 7);
 		this.pageSize = bodyHeight;
-		const wrapped = wrapTextWithAnsi(
+		const wrapped = wrap(
 			this.transcript || "Your words will appear here as you speak…",
 			inner,
 		);
@@ -124,7 +112,7 @@ export class DictationPanel {
 					? "dim"
 					: "warning";
 		const line = (content: string): string => {
-			const fitted = truncateToWidth(content, inner);
+			const fitted = truncate(content, inner);
 			return (
 				theme.fg("accent", "│") +
 				" " +
@@ -135,7 +123,7 @@ export class DictationPanel {
 			);
 		};
 		const border = (left: string, label: string, right: string): string => {
-			const fitted = truncateToWidth(label, Math.max(0, width - 2));
+			const fitted = truncate(label, Math.max(0, width - 2));
 			return theme.fg(
 				"accent",
 				left +
@@ -180,6 +168,6 @@ export class DictationPanel {
 			),
 			border("╰", "", "╯"),
 		];
-		return output.map((text) => truncateToWidth(text, Math.max(1, width)));
+		return output.map((text) => truncate(text, Math.max(1, width)));
 	}
 }

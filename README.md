@@ -4,9 +4,13 @@ Live dictation for [Oh My Pi](https://github.com/can1357/oh-my-pi), using your e
 
 ## Install
 
+For OMP 19.6.1 or later in the 19.x series:
+
 ```sh
-omp install github:TurabiOzturk/omp-codex-voice#v0.1.0
+omp install github:TurabiOzturk/omp-codex-voice#main
 ```
+
+If you're staying on OMP 18.12 or later in the 18.x series, use `#v0.1.0` instead of `#main`.
 
 Restart OMP. Sign in to `openai-codex` through OMP if you haven't already. Disable any other plugin registering `/voice`.
 

@@ -66,7 +66,10 @@ function setup() {
 				const savedDraft = draft;
 				return new Promise((done) => {
 					panel = factory(
-						{ terminal: { rows: 40 }, requestRender: () => {} },
+						{
+							size: () => ({ columns: 80, rows: 40 }),
+							requestRender: () => {},
+						},
 						{ fg: (_color: string, text: string) => text },
 						{},
 						(result: unknown) => {
