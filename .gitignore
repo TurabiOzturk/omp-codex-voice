@@ -13,6 +13,7 @@ tests/manual/
 !/src/config-store.ts
 !/src/proxy-from-env.d.ts
 !/src/openai/
+!/src/bridge/
 !/src/voice/
 /src/voice/*
 !/src/voice/auth.ts

@@ -14,7 +14,7 @@
 		"verbatimModuleSyntax": true,
 		"moduleDetection": "force",
 		"resolveJsonModule": true,
-		"types": ["node"],
+		"types": ["node", "bun"],
 		"noUnusedLocals": true,
 		"noUnusedParameters": true,
 		"noUncheckedIndexedAccess": true,
@@ -26,6 +26,6 @@
 		"libReplacement": false,
 		"allowImportingTsExtensions": true
 	},
-	"include": ["index.ts", "src/proxy-from-env.d.ts"],
+	"include": ["index.ts", "src/bridge/**/*.ts", "src/proxy-from-env.d.ts"],
 	"exclude": ["src/voice/rust/target"]
 }

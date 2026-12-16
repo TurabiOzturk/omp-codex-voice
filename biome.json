@@ -8,6 +8,7 @@
 	"files": {
 		"includes": [
 			"index.ts",
+			"src/bridge/**",
 			"src/config.ts",
 			"src/config-store.ts",
 			"src/openai/constants.ts",

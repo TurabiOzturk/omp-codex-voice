@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Add an opt-in foreground Unix-socket speech bridge and CLI, using an existing Codex login read-only without an OMP process.
+
 ## 0.2.4
 
 - Choose settings or playback from `/read-aloud`. Pick voice and speed from menus instead of typing values. Playback and F8 now pause and resume instead of restarting.
